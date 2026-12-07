@@ -45,7 +45,8 @@
           "cameraPermission": "Allow $(PRODUCT_NAME) to use the camera to scan barcodes and QR codes.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true

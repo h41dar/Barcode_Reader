@@ -1,5 +1,8 @@
 import { clearAllTotals, deleteTotal, getTotals } from '@/database/SQLite';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Print from 'expo-print';
 import { useFocusEffect } from 'expo-router';
+import * as Sharing from 'expo-sharing';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -15,8 +18,22 @@ import {
   useColorScheme,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as XLSX from 'xlsx';
 
 const { width } = Dimensions.get('window');
+
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    };
+
+    return entities[character];
+  });
 
 type Total = {
   id: number;
@@ -223,6 +240,7 @@ const SaveScreen = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [fadeAnim] = useState(new Animated.Value(0));
+  const [exportingFormat, setExportingFormat] = useState<'pdf' | 'excel' | null>(null);
 
   const theme = {
     background: isDark ? '#1a1a1a' : '#f8f9fa',
@@ -334,6 +352,145 @@ const SaveScreen = () => {
   const totalCount = totals.reduce((sum, item) => sum + item.count, 0);
   const averageWeight = totals.length > 0 ? totalWeight / totals.length : 0;
 
+  const sharePdf = async () => {
+    setExportingFormat('pdf');
+
+    try {
+      if (!(await Sharing.isAvailableAsync())) {
+        Alert.alert('Sharing Unavailable', 'File sharing is not available on this device.');
+        return;
+      }
+
+      const formatNumber = (value: number) =>
+        value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+      const rows = totals
+        .map((item) => {
+          const itemAverage = item.count > 0 ? item.total / item.count : 0;
+
+          return `
+            <tr>
+              <td>${escapeHtml(item.name)}</td>
+              <td>${formatNumber(item.total)}</td>
+              <td>${item.count}</td>
+              <td>${formatNumber(itemAverage)}</td>
+              <td>${escapeHtml(item.time)}</td>
+            </tr>
+          `;
+        })
+        .join('');
+      const html = `
+        <html>
+          <head>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+            <style>
+              @page { size: A4; margin: 24px; }
+              body { font-family: Arial, sans-serif; color: #111; }
+              h1 { margin-bottom: 4px; }
+              .generated { color: #666; margin-top: 0; }
+              .summary { margin: 24px 0; }
+              .summary span { display: inline-block; margin: 0 24px 8px 0; }
+              table { width: 100%; border-collapse: collapse; font-size: 11px; }
+              th, td { padding: 8px; border: 1px solid #ddd; text-align: left; }
+              th { background: #f2f4f7; }
+              tr { page-break-inside: avoid; }
+            </style>
+          </head>
+          <body>
+            <h1>Saved Results</h1>
+            <p class="generated">Generated ${escapeHtml(new Date().toLocaleString())}</p>
+            <div class="summary">
+              <span>Saved results: ${totals.length}</span>
+              <span>Total weight: ${formatNumber(totalWeight)}</span>
+              <span>Total numbers: ${totalCount.toLocaleString()}</span>
+              <span>Average per result: ${formatNumber(averageWeight)}</span>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Total</th>
+                  <th>Count</th>
+                  <th>Average</th>
+                  <th>Saved on</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </body>
+        </html>
+      `;
+      const { uri } = await Print.printToFileAsync({ html });
+      await Sharing.shareAsync(uri, {
+        mimeType: 'application/pdf',
+        dialogTitle: 'Share Saved Results PDF',
+        UTI: 'com.adobe.pdf',
+      });
+    } catch (error) {
+      console.error('Error exporting saved results as PDF:', error);
+      Alert.alert('Export Error', 'Failed to create or share the PDF. Please try again.');
+    } finally {
+      setExportingFormat(null);
+    }
+  };
+
+  const shareExcel = async () => {
+    setExportingFormat('excel');
+
+    try {
+      if (!(await Sharing.isAvailableAsync())) {
+        Alert.alert('Sharing Unavailable', 'File sharing is not available on this device.');
+        return;
+      }
+
+      if (!FileSystem.cacheDirectory) {
+        throw new Error('Temporary file storage is unavailable.');
+      }
+
+      const worksheet = XLSX.utils.aoa_to_sheet([
+        ['Saved Results'],
+        ['Generated', new Date().toLocaleString()],
+        [],
+        ['Summary'],
+        ['Number of saved results', totals.length],
+        ['Total weight', totalWeight],
+        ['Total numbers', totalCount],
+        ['Average per result', averageWeight],
+        [],
+        ['Name', 'Total', 'Count', 'Average', 'Saved on'],
+        ...totals.map((item) => [
+          item.name,
+          item.total,
+          item.count,
+          item.count > 0 ? item.total / item.count : 0,
+          item.time,
+        ]),
+      ]);
+      worksheet['!cols'] = [
+        { wch: 30 },
+        { wch: 16 },
+        { wch: 12 },
+        { wch: 16 },
+        { wch: 28 },
+      ];
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Saved Results');
+      const fileContents = XLSX.write(workbook, { bookType: 'xlsx', type: 'base64' });
+      const fileUri = `${FileSystem.cacheDirectory}Saved_Results.xlsx`;
+      await FileSystem.writeAsStringAsync(fileUri, fileContents, { encoding: 'base64' });
+      await Sharing.shareAsync(fileUri, {
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        dialogTitle: 'Share Saved Results Excel',
+        UTI: 'org.openxmlformats.spreadsheetml.sheet',
+      });
+    } catch (error) {
+      console.error('Error exporting saved results as Excel:', error);
+      Alert.alert('Export Error', 'Failed to create or share the Excel file. Please try again.');
+    } finally {
+      setExportingFormat(null);
+    }
+  };
+
   if (loading) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
@@ -398,6 +555,24 @@ const SaveScreen = () => {
                 {averageWeight.toLocaleString('en-US', { maximumFractionDigits: 2 })}
               </Text>
             </View>
+          </View>
+        )}
+
+        {totals.length > 0 && (
+          <View style={styles.exportButtons}>
+            <CustomButton
+              title={exportingFormat === 'pdf' ? 'Preparing PDF...' : 'Share PDF'}
+              onPress={sharePdf}
+              disabled={exportingFormat !== null}
+              style={styles.exportButton}
+            />
+            <CustomButton
+              title={exportingFormat === 'excel' ? 'Preparing Excel...' : 'Share Excel'}
+              onPress={shareExcel}
+              disabled={exportingFormat !== null}
+              variant="secondary"
+              style={styles.exportButton}
+            />
           </View>
         )}
 
@@ -506,6 +681,15 @@ const styles = StyleSheet.create({
     width: 1,
     backgroundColor: '#e0e0e0',
     marginHorizontal: 12,
+  },
+  exportButtons: {
+    flexDirection: 'row',
+    gap: 12,
+    marginHorizontal: 20,
+    marginTop: 16,
+  },
+  exportButton: {
+    flex: 1,
   },
   listContainer: {
     flex: 1,

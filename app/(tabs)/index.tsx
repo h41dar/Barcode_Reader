@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import * as Clipboard from 'expo-clipboard';
 import {
   Alert,
   Animated,
@@ -251,6 +252,16 @@ export default function App() {
   const total = numbers.reduce((sum, val) => sum + val, 0);
   const average = numbers.length > 0 ? total / numbers.length : 0;
 
+  const copyValue = async (value: string, label: string) => {
+    try {
+      await Clipboard.setStringAsync(value);
+      Alert.alert('Copied', `${label} copied to clipboard.`);
+    } catch (error) {
+      console.error(`Error copying ${label.toLowerCase()}:`, error);
+      Alert.alert('Copy Failed', `Could not copy ${label.toLowerCase()}. Please try again.`);
+    }
+  };
+
   const theme = {
     background: isDark ? '#1a1a1a' : '#f8f9fa',
     cardBackground: isDark ? '#2c2c2c' : '#ffffff',
@@ -317,9 +328,20 @@ export default function App() {
           <View style={[styles.statsSection, { backgroundColor: theme.cardBackground }]}>
             <View style={styles.statItem}>
               <Text style={[styles.statLabel, { color: theme.secondaryText }]}>Total</Text>
-              <Text style={[styles.statValue, { color: theme.text }]}>
-                {total.toLocaleString('en-US', { maximumFractionDigits: 2 })}
-              </Text>
+              <TouchableOpacity
+                onLongPress={() => void copyValue(
+                  total.toLocaleString('en-US', { maximumFractionDigits: 2 }),
+                  'Total',
+                )}
+                delayLongPress={500}
+                accessibilityRole="button"
+                accessibilityLabel={`Total ${total.toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
+                accessibilityHint="Long press to copy"
+              >
+                <Text style={[styles.statValue, { color: theme.text }]}>
+                  {total.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                </Text>
+              </TouchableOpacity>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statItem}>
@@ -331,9 +353,17 @@ export default function App() {
             <View style={styles.statDivider} />
             <View style={styles.statItem}>
               <Text style={[styles.statLabel, { color: theme.secondaryText }]}>Count</Text>
-              <Text style={[styles.statValue, { color: theme.text }]}>
-                {numbers.length}
-              </Text>
+              <TouchableOpacity
+                onLongPress={() => void copyValue(String(numbers.length), 'Count')}
+                delayLongPress={500}
+                accessibilityRole="button"
+                accessibilityLabel={`Count ${numbers.length}`}
+                accessibilityHint="Long press to copy"
+              >
+                <Text style={[styles.statValue, { color: theme.text }]}>
+                  {numbers.length}
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
         )}

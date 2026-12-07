@@ -1,3 +1,4 @@
+import { createTable, insertDeleteTotals, insertTotal } from '@/database/SQLite';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useRef, useState } from 'react';
 import {
@@ -12,7 +13,6 @@ import {
   useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { createTable, insertDeleteTotals, insertTotal } from '@/database/SQLite';
 
 export default function CameraScreen() {
   const [permission, requestPermission] = useCameraPermissions();
@@ -22,9 +22,7 @@ export default function CameraScreen() {
   const [saveModalVisible, setSaveModalVisible] = useState(false);
   const [saveName, setSaveName] = useState('');
   const isDark = useColorScheme() === 'dark';
-  const cameraRef = useRef<any>(null);
   const isScanningRef = useRef(false);
-  const lastScannedAtRef = useRef(0);
 
   if (!permission) {
     return <View style={styles.centered} />;
@@ -67,18 +65,12 @@ export default function CameraScreen() {
       return;
     }
 
-    const now = Date.now();
-    if (now - lastScannedAtRef.current < 800) {
-      return;
-    }
-
-    lastScannedAtRef.current = now;
     setScannedItems((previous) => [...previous, normalizedData]);
+    stopScanning();
   };
 
   const startScanning = () => {
     isScanningRef.current = true;
-    lastScannedAtRef.current = 0;
     setIsScanning(true);
   };
 
@@ -146,16 +138,16 @@ export default function CameraScreen() {
 
   return (
     <View style={styles.container}>
-      <CameraView
-        ref={cameraRef}
-        style={StyleSheet.absoluteFill}
-        facing="back"
-        active={isScanning}
-        barcodeScannerSettings={{
-          barcodeTypes: ['qr', 'ean13', 'ean8', 'code128', 'code39', 'pdf417', 'datamatrix'],
-        }}
-        onBarcodeScanned={isScanning ? (result) => handleBarcodeScanned(result.data) : undefined}
-      />
+      {isScanning ? (
+        <CameraView
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          barcodeScannerSettings={{
+            barcodeTypes: ['qr', 'ean13', 'ean8', 'code128', 'code39', 'pdf417', 'datamatrix'],
+          }}
+          onBarcodeScanned={(result) => handleBarcodeScanned(result.data)}
+        />
+      ) : null}
 
       {scannedItems.length === 0 && isScanning ? (
         <>
