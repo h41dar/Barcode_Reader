@@ -11,6 +11,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.anonymous.barcode-reader",
       "infoPlist": {
+        "NSCameraUsageDescription": "Camera is used to scan gold barcodes.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -31,7 +32,7 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
+          "image": "./assets/images/icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
@@ -42,7 +43,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow $(PRODUCT_NAME) to use the camera to scan barcodes and QR codes.",
+          "cameraPermission": "Camera is used to scan gold barcodes.",
           "microphonePermission": false
         }
       ],

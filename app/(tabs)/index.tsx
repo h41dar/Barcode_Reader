@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
